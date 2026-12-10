@@ -1,14 +1,17 @@
+# --- Context: Profile Variables ---
+---context:global
+
+# Настраиваемая опция для интерфейса навигатора и brouter-web
+assign prefer_paved = false # %prefer_paved% | Предпочитать твердое покрытие | boolean
+
 # --- Global Configuration ---
 assign assign_initial_cost_mode = 1
 assign validForBicycles         = 1
 
 # --- Global Variables ---
-global turnInstructionMode = 7  # Настройка чистых подсказок навигатора
-global considerTurnRestrictions = 1 # Учет системных ограничений поворотов из OSM
-global use_dynamic_range = true
-
-# --- Context: Profile Variables ---
----context:global
+assign turnInstructionMode = 7      # Настройка чистых подсказок навигатора
+assign considerTurnRestrictions = 1 # Учет системных ограничений поворотов из OSM
+assign use_dynamic_range = 1
 
 # Включаем жесткую ориентацию на кратчайший путь по расстоянию
 # assign distancecostfactor = 1.0
@@ -62,7 +65,7 @@ assign access_forbidden =
   else 0
 
 
-# 5. Определение велосипедной инфраструктуры (Высший приоритет)
+# 5. Определение велосипедной инфраструктуры и твердого покрытия (Высший приоритет)
 assign is_cycleway = highway=cycleway
 assign is_cycle_street = cyclestreet=yes
 assign is_bike_route = route=bicycle
@@ -75,12 +78,24 @@ assign has_cycle_lane = or has_lane_both ( or has_lane_left has_lane_right )
 # Легальные тротуары и дорожки (footway/path/pedestrian с bicycle=yes или designated)
 assign is_legal_bike_pedestrian = and highway=footway|pedestrian|path|living_street bicycle=yes|designated
 
+# Проверка на твердое покрытие при включенном чекбоксе prefer_paved
+assign is_preferred_paved =
+  and prefer_paved
+      ( if surface=asphalt|concrete|paved|paving_stones then 1 else 0 )
+
+# Проверка на отсутствие тега surface при включенном чекбоксе prefer_paved
+assign is_unknown_surface =
+  and prefer_paved
+      ( if surface= then 1 else 0 )
+
 # Множественный логический OR для высшего приоритета
 assign is_highest_priority =
   or is_cycleway
   ( or has_cycle_lane
     ( or is_cycle_street
-      ( or is_legal_bike_pedestrian is_bike_route )
+      ( or is_legal_bike_pedestrian
+        ( or is_bike_route is_preferred_paved )
+      )
     )
   )
 
@@ -128,14 +143,15 @@ assign priorityclassifier =
 # Настройка классификатора типов дорог
 assign initialclassifier =
   if is_highest_priority then 10
+  else if is_unknown_surface then 40
   else if is_motorway_road then 20
   else if highway=residential|service then 30
   else if highway=track|path then 40
   else 50
 
-# если навигатор захочет повести вас по грунтовой дороге (highway=track|path),
+# если навигатор захочет повести вас по грунтовой дороге (highway=track|path)
+# или по пути без указанного покрытия при включенном prefer_paved,
 # он наложит разовый жесткий штраф
-# tl;dr - это запрет срезать по грунтам
 # Переменная initialcost выписывает штраф в метрах
 assign initialcost = if equal initialclassifier 40 then 600 else 0
 
